@@ -1,0 +1,45 @@
+name: Build RSDKv5 iOS (Plus Enabled)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: List Xcode schemes & targets
+        run: xcodebuild -list -project RSDKv5.xcodeproj
+
+      - name: Build RSDKv5 iOS (Plus Enabled)
+        run: |
+          xcodebuild -project RSDKv5.xcodeproj \
+            -scheme RSDKv5 \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            GCC_PREPROCESSOR_DEFINITIONS='$(inherited) RETRO_REVISION=2 RETRO_USE_MOD_LOADER=1' \
+            SYMROOT="$PWD/build"
+
+      - name: Package Unsigned .ipa
+        run: |
+          mkdir -p Payload
+          APP_PATH=$(find build -name "*.app" | head -n 1)
+          echo "Found app: $APP_PATH"
+          cp -R "$APP_PATH" Payload/
+          zip -r RSDKv5-Plus-iOS.ipa Payload
+
+      - name: Upload .ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RSDKv5-Plus-iOS
+          path: RSDKv5-Plus-iOS.ipa
+
