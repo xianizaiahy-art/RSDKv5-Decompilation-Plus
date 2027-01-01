@@ -13,10 +13,37 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Inspect dependencies & search for SDL.h
+        run: |
+          find . -maxdepth 4 -iname "*sdl*" -o -iname "*.xcodeproj"
+
+      - name: Ensure SDL2 iOS headers & static lib exist
+        run: |
+          SDL_HEADER=$(find . -name "SDL.h" | head -n 1)
+          if [ -z "$SDL_HEADER" ]; then
+            echo "SDL.h not found in repo, downloading SDL2 2.30.11..."
+            curl -L https://github.com -o SDL2.tar.gz
+            tar -xzf SDL2.tar.gz
+            mkdir -p dependencies/ios/include/SDL2 dependencies/ios/lib
+            cp -R SDL2-2.30.11/include/* dependencies/ios/include/SDL2/
+            cp -R SDL2-2.30.11/include/* dependencies/ios/include/
+            xcodebuild -project SDL2-2.30.11/Xcode/SDL/SDL.xcodeproj \
+              -target "Static Library-iOS" \
+              -configuration Release \
+              -sdk iphoneos \
+              -arch arm64 \
+              CODE_SIGNING_ALLOWED=NO \
+              SYMROOT="$PWD/sdl_build"
+            find sdl_build -name "*.a" -exec cp {} dependencies/ios/lib/ \;
+          else
+            echo "Found existing SDL.h at: $SDL_HEADER"
+            mkdir -p dependencies/ios/include dependencies/ios/lib
+            cp -R "$(dirname "$SDL_HEADER")"/* dependencies/ios/include/
+          fi
+
       - name: Fix empty AppIcon set for modern Xcode
         run: |
           ICON_DIR=$(find . -name "AppIcon.appiconset" | head -n 1)
-          echo "Found AppIcon at: $ICON_DIR"
           if [ -n "$ICON_DIR" ]; then
             python3 -c '
           import zlib, struct
@@ -57,6 +84,8 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            HEADER_SEARCH_PATHS='$(inherited) $(SRCROOT)/dependencies/ios/include $(SRCROOT)/dependencies/ios/include/SDL2' \
+            LIBRARY_SEARCH_PATHS='$(inherited) $(SRCROOT)/dependencies/ios/lib' \
             OTHER_CFLAGS='$(inherited) -Wno-error' \
             OTHER_CPLUSPLUSFLAGS='$(inherited) -Wno-error' \
             GCC_PREPROCESSOR_DEFINITIONS='$(inherited) RETRO_REVISION=2 RETRO_USE_MOD_LOADER=1' \
