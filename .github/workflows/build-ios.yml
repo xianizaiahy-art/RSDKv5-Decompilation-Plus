@@ -5,7 +5,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository with submodules
@@ -13,8 +13,37 @@ jobs:
         with:
           submodules: recursive
 
-      - name: List Xcode schemes & targets
-        run: xcodebuild -list -project RSDKv5.xcodeproj
+      - name: Fix empty AppIcon set for modern Xcode
+        run: |
+          ICON_DIR=$(find . -name "AppIcon.appiconset" | head -n 1)
+          echo "Found AppIcon at: $ICON_DIR"
+          if [ -n "$ICON_DIR" ]; then
+            python3 -c '
+          import zlib, struct
+          w = h = 1024
+          raw = b"".join(b"\x00" + b"\x1e\x50\xb5\xff" * w for _ in range(h))
+          def chunk(t, d):
+              return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+          open("'"$ICON_DIR"'/icon1024.png", "wb").write(png)
+          '
+            cat > "$ICON_DIR/Contents.json" << 'EOF'
+          {
+            "images" : [
+              {
+                "filename" : "icon1024.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+          fi
 
       - name: Build RSDKv5 iOS (Plus Enabled)
         run: |
@@ -42,4 +71,5 @@ jobs:
         with:
           name: RSDKv5-Plus-iOS
           path: RSDKv5-Plus-iOS.ipa
+
 
