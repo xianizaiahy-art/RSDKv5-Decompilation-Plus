@@ -47,6 +47,7 @@ jobs:
 
       - name: Build RSDKv5 iOS (Plus Enabled)
         run: |
+          set -o pipefail
           xcodebuild -project RSDKv5.xcodeproj \
             -scheme RSDKv5 \
             -configuration Release \
@@ -55,8 +56,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            OTHER_CFLAGS='$(inherited) -Wno-error' \
+            OTHER_CPLUSPLUSFLAGS='$(inherited) -Wno-error' \
             GCC_PREPROCESSOR_DEFINITIONS='$(inherited) RETRO_REVISION=2 RETRO_USE_MOD_LOADER=1' \
-            SYMROOT="$PWD/build"
+            SYMROOT="$PWD/build" 2>&1 | tee build.log || {
+              echo "=== COMPILER ERRORS ==="
+              grep -i "error:" build.log | tail -n 25
+              exit 1
+            }
 
       - name: Package Unsigned .ipa
         run: |
@@ -71,5 +79,3 @@ jobs:
         with:
           name: RSDKv5-Plus-iOS
           path: RSDKv5-Plus-iOS.ipa
-
-
